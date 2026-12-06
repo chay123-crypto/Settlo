@@ -27,7 +27,8 @@ def _parse_evidence(evidence_str: str) -> dict:
 
 def forecast_cash(batch_id: str, output_dir: str = "data/output",
                   horizon_days: int = 14,
-                  settlement_sla_days: int = 5) -> dict:
+                  settlement_sla_days: int = 5,
+                  as_of: date | None = None) -> dict:
     """Project forward cash position from batch results.
 
     Categories:
@@ -46,8 +47,8 @@ def forecast_cash(batch_id: str, output_dir: str = "data/output",
         raise FileNotFoundError(f"No results for batch {batch_id}.")
     df = pd.read_csv(path)
 
-    today = date.today()
-    horizon_end = today + timedelta(days=horizon_days)
+    forecast_date = as_of if as_of is not None else date.today()
+    horizon_end = forecast_date + timedelta(days=horizon_days)
 
     settled_total = 0
     expected_total = 0
@@ -73,7 +74,7 @@ def forecast_cash(batch_id: str, output_dir: str = "data/output",
                 # Spread arrival uniformly across the SLA window
                 per_day = amount // max(settlement_sla_days, 1)
                 for d in range(1, settlement_sla_days + 1):
-                    arrival = today + timedelta(days=d)
+                    arrival = forecast_date + timedelta(days=d)
                     if arrival <= horizon_end:
                         daily_expected[arrival.isoformat()] += per_day
                 expected_total += amount
@@ -83,7 +84,7 @@ def forecast_cash(batch_id: str, output_dir: str = "data/output",
                          evidence.get("expected_net_paise", 0)))
             weighted = int(amount * 0.75)  # 75% confidence
             if weighted > 0:
-                arrival = today + timedelta(days=settlement_sla_days)
+                arrival = forecast_date + timedelta(days=settlement_sla_days)
                 if arrival <= horizon_end:
                     daily_expected[arrival.isoformat()] += weighted
                 expected_total += weighted
@@ -100,7 +101,7 @@ def forecast_cash(batch_id: str, output_dir: str = "data/output",
     projection = []
     cumulative = settled_total
     for d in range(horizon_days + 1):
-        day = (today + timedelta(days=d)).isoformat()
+        day = (forecast_date + timedelta(days=d)).isoformat()
         day_expected = daily_expected.get(day, 0)
         cumulative += day_expected
         projection.append({
