@@ -12,6 +12,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from backend.evaluation import calculate_evaluation_metrics  # noqa: E402
 from backend.pipeline import run_batch  # noqa: E402
 
 MANIFEST_PATH = Path(__file__).resolve().parent / "scenario_manifest.csv"
@@ -31,28 +32,18 @@ def main():
     manifest_df = pd.read_csv(MANIFEST_PATH)
     merged = results_df.merge(manifest_df, on="record_id", how="left")
 
-    is_match_prediction = merged["status"].isin(["EXACT_MATCH", "EXACT_MATCH_AFTER_REFUND"])
-    is_true_match = merged["expected_match_status"].isin(["EXACT_MATCH", "EXACT_MATCH_AFTER_REFUND"])
-
-    correct_match_predictions = int(((is_match_prediction) & (is_true_match)).sum())
-    all_match_predictions = int(is_match_prediction.sum())
-    all_true_matches = int(is_true_match.sum())
-
-    precision = correct_match_predictions / all_match_predictions if all_match_predictions else 0
-    recall = correct_match_predictions / all_true_matches if all_true_matches else 0
-
-    exception_rows = merged[merged["expected_exception_type"].notna() & (merged["expected_exception_type"] != "")]
-    if len(exception_rows) > 0:
-        correct_exception = int(
-            exception_rows.apply(
-                lambda r: str(r["exception_code"]) in str(r["expected_exception_type"]).split("_OR_")
-                or str(r["expected_exception_type"]) in str(r["exception_code"]),
-                axis=1,
-            ).sum()
-        )
-    else:
-        correct_exception = 0
-    exception_accuracy = correct_exception / max(len(exception_rows), 1)
+    metrics = calculate_evaluation_metrics(results_df, manifest_df)
+    correct_match_predictions = metrics["correct_match_predictions"]
+    all_match_predictions = metrics["all_match_predictions"]
+    all_true_matches = metrics["all_true_matches"]
+    precision = metrics["precision"]
+    recall = metrics["recall"]
+    correct_exception = metrics["correct_exception"]
+    exception_rows = merged[
+        merged["expected_exception_type"].notna()
+        & (merged["expected_exception_type"] != "")
+    ]
+    exception_accuracy = metrics["exception_accuracy"]
 
     print("=" * 60)
     print(f"BATCH: {summary['batch_id']}")
@@ -66,9 +57,9 @@ def main():
     print("-" * 60)
     print("MATCHING CONFUSION MATRIX:")
     print(f"  True Positive (Match | Match):     {correct_match_predictions}")
-    print(f"  False Positive (Match | Non-Match): {all_match_predictions - correct_match_predictions}")
-    print(f"  False Negative (Non-Match | Match): {all_true_matches - correct_match_predictions}")
-    print(f"  True Negative (Non-Match | Non-Match): {len(merged) - (all_match_predictions + all_true_matches - correct_match_predictions)}")
+    print(f"  False Positive (Match | Non-Match): {metrics['false_positive']}")
+    print(f"  False Negative (Non-Match | Match): {metrics['false_negative']}")
+    print(f"  True Negative (Non-Match | Non-Match): {metrics['true_negative']}")
     print("-" * 60)
     print(f"Precision: {correct_match_predictions}/{all_match_predictions} = {precision:.3f}")
     print(f"Recall:    {correct_match_predictions}/{all_true_matches} = {recall:.3f}")
@@ -81,16 +72,10 @@ def main():
         print("-" * 60)
         print("EXCEPTION ACCURACY BREAKDOWN:")
         # Evaluate accuracy per expected exception type
-        grouped = exception_rows.groupby("expected_exception_type")
-        for expected_type, group in grouped:
-            if expected_type == "DELAYED_SETTLEMENT_FLAG_OPTIONAL":
-                correct = int((group["delay_flag"] == True).sum())
-            else:
-                correct = int(group.apply(
-                    lambda r: str(r["exception_code"]) in str(r["expected_exception_type"]).split("_OR_")
-                    or str(r["expected_exception_type"]) in str(r["exception_code"]), axis=1
-                ).sum())
-            total = len(group)
+        for item in metrics["exception_breakdown"]:
+            expected_type = item["expected_exception_type"]
+            correct = item["correct"]
+            total = item["total"]
             print(f"  {expected_type}: {correct}/{total} ({correct/total:.2f})")
 
     print("-" * 60)

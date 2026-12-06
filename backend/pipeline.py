@@ -11,6 +11,7 @@ import pandas as pd
 
 from .audit import AuditLogger
 from .classifier import classify
+from .evaluation import calculate_evaluation_metrics
 from .matcher import reconcile
 from .normalization import normalize_id, normalize_currency
 from .validation import validate_order
@@ -133,25 +134,10 @@ def run_batch(data_dir: str = "data/input", output_dir: str = "data/output",
     if manifest_path.exists():
         try:
             manifest_df = pd.read_csv(manifest_path)
-            merged = results_df.merge(manifest_df, on="record_id", how="left")
-            is_match_prediction = merged["status"].isin(["EXACT_MATCH", "EXACT_MATCH_AFTER_REFUND"])
-            is_true_match = merged["expected_match_status"].isin(["EXACT_MATCH", "EXACT_MATCH_AFTER_REFUND"])
-
-            correct_match_predictions = int(((is_match_prediction) & (is_true_match)).sum())
-            all_match_predictions = int(is_match_prediction.sum())
-            all_true_matches = int(is_true_match.sum())
-
-            precision = round(correct_match_predictions / all_match_predictions, 3) if all_match_predictions else 1.0
-            recall = round(correct_match_predictions / all_true_matches, 3) if all_true_matches else 1.0
-            
-            exception_rows = merged[merged["expected_exception_type"].notna() & (merged["expected_exception_type"] != "")]
-            if len(exception_rows) > 0:
-                correct_exception = int(exception_rows.apply(
-                    lambda r: (r["delay_flag"] == True) if r["expected_exception_type"] == "DELAYED_SETTLEMENT_FLAG_OPTIONAL"
-                    else (str(r["exception_code"]) in str(r["expected_exception_type"]).split("_OR_") or str(r["expected_exception_type"]) in str(r["exception_code"])),
-                    axis=1
-                ).sum())
-                exception_accuracy = round(correct_exception / len(exception_rows), 3)
+            metrics = calculate_evaluation_metrics(results_df, manifest_df)
+            precision = round(metrics["precision"], 3)
+            recall = round(metrics["recall"], 3)
+            exception_accuracy = round(metrics["exception_accuracy"], 3)
         except Exception:
             pass
 
