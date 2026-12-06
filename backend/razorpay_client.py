@@ -3,17 +3,10 @@ Read-only Razorpay Test Mode client.
 
 PLACEHOLDER / MOCK MODE
 ------------------------
-You said you don't have a Razorpay test account set up yet. This client
-handles that: if RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not set in
-.env, every call is served by a local mock that mimics Razorpay's
-Settlements API shape (including one simulated timeout on request) so
-the rest of the pipeline -- and your failure-handling demo -- works
-end-to-end without a real account.
-
-The moment you add real credentials to .env, this switches to making
-real HTTP calls against Razorpay Test Mode. No other code changes needed.
+When RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not set, calls are served
+by a deterministic local mock of the Settlements API shape. With valid
+credentials, the client switches to live Razorpay Test Mode requests.
 """
-import random
 import time
 from datetime import date, timedelta
 
@@ -60,13 +53,16 @@ def _mock_fetch_settlements(params=None, force_failure=False):
     items = []
     base = date(2026, 8, 1)
     for i in range(count):
+        amount = 5000 + (i * 7319) % 245000
+        fees = 50 + (i * 137) % 4950
+        tax = 10 + (i * 43) % 890
         items.append({
             "id": f"setl_mock_{i:04d}",
             "entity": "settlement",
             "status": "processed",
-            "amount": random.randrange(5000, 250000, 100),
-            "fees": random.randrange(50, 5000),
-            "tax": random.randrange(10, 900),
+            "amount": amount,
+            "fees": fees,
+            "tax": tax,
             "utr": f"MOCKUTR{i:06d}",
             "created_at": int(time.mktime((base + timedelta(days=i)).timetuple())),
         })

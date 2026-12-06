@@ -6,7 +6,7 @@ read-only toolset. Code has already made every money decision before
 this module is ever called.
 
 MOCK MODE: if no LLM_API_KEY is set, falls back to simple keyword
-routing over the same tool registry, so "Ask ReconPilot" still works
+routing over the same tool registry, so "Ask Settlo" still works
 without any API key configured.
 
 PROVIDER SUPPORT: Supports both Groq (default) and Anthropic.
