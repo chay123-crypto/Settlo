@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_base_url: str = "https://api.razorpay.com/v1"
+    razorpay_webhook_secret: str = ""
 
     llm_api_key: str = ""
     llm_provider: str = "groq"          # "groq" or "anthropic"
