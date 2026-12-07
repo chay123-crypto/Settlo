@@ -1,7 +1,9 @@
+from types import SimpleNamespace
+
 import pytest
 import requests
 
-from frontend.webhook_events import fetch_webhook_events
+from frontend.webhook_events import fetch_webhook_events, resolve_backend_api_url
 
 
 def test_fetch_webhook_events_calls_backend(monkeypatch):
@@ -73,3 +75,14 @@ def test_fetch_webhook_events_rejects_unexpected_api_shape(monkeypatch):
 
     with pytest.raises(ValueError, match="unexpected response"):
         fetch_webhook_events("https://api.example.com", "unused.sqlite3")
+
+
+def test_backend_url_resolution_handles_settings_without_new_field():
+    assert resolve_backend_api_url({}, SimpleNamespace()) == ""
+
+
+def test_backend_url_resolution_prefers_streamlit_secret():
+    settings = SimpleNamespace(backend_api_url="https://default.example.com")
+    secrets = {"BACKEND_API_URL": "https://api.example.com"}
+
+    assert resolve_backend_api_url(secrets, settings) == "https://api.example.com"

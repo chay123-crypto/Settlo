@@ -1,6 +1,17 @@
+from collections.abc import Mapping
+
 import requests
 
 from backend.webhook_store import list_webhook_events
+
+
+def resolve_backend_api_url(
+    secret_values: Mapping[str, str],
+    settings: object,
+) -> str:
+    """Resolve Streamlit secret first, tolerating older settings objects."""
+    default_url = getattr(settings, "backend_api_url", "")
+    return secret_values.get("BACKEND_API_URL", default_url) or default_url
 
 
 def fetch_webhook_events(

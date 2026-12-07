@@ -14,7 +14,10 @@ from backend.agent import ask  # noqa: E402
 from backend.config import settings  # noqa: E402
 from backend.forecaster import forecast_cash  # noqa: E402
 from backend.pipeline import run_batch  # noqa: E402
-from frontend.webhook_events import fetch_webhook_events  # noqa: E402
+from frontend.webhook_events import (  # noqa: E402
+    fetch_webhook_events,
+    resolve_backend_api_url,
+)
 
 st.set_page_config(
     page_title="Settlo — AI Finance Controller",
@@ -298,9 +301,9 @@ with tab5:
         "Recent verified event metadata. Payment payloads are not stored or displayed."
     )
     try:
-        backend_api_url = st.secrets.get("BACKEND_API_URL", settings.backend_api_url)
+        backend_api_url = resolve_backend_api_url(st.secrets, settings)
     except st.errors.StreamlitSecretNotFoundError:
-        backend_api_url = settings.backend_api_url
+        backend_api_url = getattr(settings, "backend_api_url", "")
 
     source_label = "FastAPI backend" if backend_api_url else "local event ledger"
     st.caption(f"Event source: {source_label}.")
