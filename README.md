@@ -2,13 +2,11 @@
 
 > Automated multi-source reconciliation, bounded AI exception analysis, and forward cash liquidity forecasting for finance operations.
 
-Built for the **Razorpay AI Buildathon 2026 - Track 04: AI Finance Controller**.
-
 Live demo: https://settlo.streamlit.app/
 
 ## Executive Summary
 
-Merchant orders, Razorpay transactions, bank settlement credits, and refunds must agree before finance teams can close reconciliation work. Settlo combines a deterministic reconciliation engine, an auditable exception taxonomy, a bounded agent, and a forward cash forecaster.
+Merchant orders, pay transactions, bank settlement credits, and refunds must agree before finance teams can close reconciliation work. Settlo combines a deterministic reconciliation engine, an auditable exception taxonomy, a bounded agent, and a forward cash forecaster.
 
 ### Key Highlights
 
