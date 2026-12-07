@@ -7,6 +7,7 @@ __pycache__/
 data/output/*.csv
 data/output/*.json
 data/output/*.db
+data/output/*.sqlite3
 !data/output/.gitkeep
 coverage.xml
 htmlcov/
