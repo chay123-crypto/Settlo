@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -13,7 +14,7 @@ from backend.agent import ask  # noqa: E402
 from backend.config import settings  # noqa: E402
 from backend.forecaster import forecast_cash  # noqa: E402
 from backend.pipeline import run_batch  # noqa: E402
-from backend.webhook_store import list_webhook_events  # noqa: E402
+from frontend.webhook_events import fetch_webhook_events  # noqa: E402
 
 st.set_page_config(
     page_title="Settlo — AI Finance Controller",
@@ -296,9 +297,29 @@ with tab5:
     st.caption(
         "Recent verified event metadata. Payment payloads are not stored or displayed."
     )
-    webhook_events = list_webhook_events(settings.razorpay_webhook_db_path)
-    if webhook_events:
-        st.caption(f"Showing the latest {len(webhook_events)} recorded events.")
-        st.dataframe(pd.DataFrame(webhook_events), use_container_width=True)
+    try:
+        backend_api_url = st.secrets.get("BACKEND_API_URL", settings.backend_api_url)
+    except st.errors.StreamlitSecretNotFoundError:
+        backend_api_url = settings.backend_api_url
+
+    source_label = "FastAPI backend" if backend_api_url else "local event ledger"
+    st.caption(f"Event source: {source_label}.")
+    if not backend_api_url:
+        st.info(
+            "For a separately deployed FastAPI service, set BACKEND_API_URL in "
+            "Streamlit secrets to load its webhook events here."
+        )
+    try:
+        webhook_events = fetch_webhook_events(
+            backend_api_url,
+            settings.razorpay_webhook_db_path,
+            timeout=settings.api_timeout_seconds,
+        )
+    except (requests.RequestException, ValueError) as exc:
+        st.error(f"Could not load Razorpay webhook events: {exc}")
     else:
-        st.info("No Razorpay webhook events have been recorded yet.")
+        if webhook_events:
+            st.caption(f"Showing the latest {len(webhook_events)} recorded events.")
+            st.dataframe(pd.DataFrame(webhook_events), use_container_width=True)
+        else:
+            st.info("No Razorpay webhook events have been recorded yet.")

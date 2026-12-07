@@ -120,6 +120,8 @@ The reconciliation pipeline currently reads the local CSV files in `data/input/`
 
 `POST /webhooks/razorpay` verifies `X-Razorpay-Signature` using HMAC-SHA256 over the raw request body and a configured `RAZORPAY_WEBHOOK_SECRET`. It deduplicates using Razorpay's `X-Razorpay-Event-Id` header (with a body-digest fallback), then stores event metadata in a SQLite ledger at `RAZORPAY_WEBHOOK_DB_PATH`. SQLite supports persistence and coordination between workers sharing that database file; multi-host deployments need a shared database. The endpoint currently records/acknowledges events but does not trigger reconciliation or update the CSV inputs. The FastAPI `GET /webhooks/razorpay/events` endpoint and Streamlit's **Razorpay Events** tab display recent event metadata.
 
+For separate Streamlit and FastAPI deployments, set `BACKEND_API_URL` in the Streamlit environment (or Streamlit secrets) to the FastAPI origin, such as `https://api.example.com`. The dashboard then reads event metadata from the FastAPI endpoint instead of its local SQLite file. Set `RAZORPAY_WEBHOOK_DB_PATH` on the FastAPI service to a durable path.
+
 ## Quick Start
 
 ### Prerequisites
