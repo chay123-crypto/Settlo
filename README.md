@@ -118,7 +118,7 @@ The benchmark currently exercises these taxonomy scenarios:
 
 The reconciliation pipeline currently reads the local CSV files in `data/input/`; it does not consume live API data during a batch run. `scripts/fetch_razorpay_live.py` can fetch settlements and write the existing `bank_settlements.csv` schema.
 
-`POST /webhooks/razorpay` verifies `X-Razorpay-Signature` using HMAC-SHA256 over the raw request body and a configured `RAZORPAY_WEBHOOK_SECRET`. It deduplicates using Razorpay's `X-Razorpay-Event-Id` header (with a body-digest fallback), then stores event metadata in a SQLite ledger at `RAZORPAY_WEBHOOK_DB_PATH`. SQLite supports persistence and coordination between workers sharing that database file; multi-host deployments need a shared database. The endpoint currently records/acknowledges events but does not trigger reconciliation or update the CSV inputs.
+`POST /webhooks/razorpay` verifies `X-Razorpay-Signature` using HMAC-SHA256 over the raw request body and a configured `RAZORPAY_WEBHOOK_SECRET`. It deduplicates using Razorpay's `X-Razorpay-Event-Id` header (with a body-digest fallback), then stores event metadata in a SQLite ledger at `RAZORPAY_WEBHOOK_DB_PATH`. SQLite supports persistence and coordination between workers sharing that database file; multi-host deployments need a shared database. The endpoint currently records/acknowledges events but does not trigger reconciliation or update the CSV inputs. The FastAPI `GET /webhooks/razorpay/events` endpoint and Streamlit's **Razorpay Events** tab display recent event metadata.
 
 ## Quick Start
 

@@ -42,3 +42,23 @@ def record_webhook_event(
             )
             inserted = cursor.rowcount == 1
     return inserted
+
+
+def list_webhook_events(db_path: str, limit: int = 100) -> list[dict]:
+    """Return recent webhook event metadata without exposing request bodies."""
+    path = Path(db_path)
+    if not path.is_file():
+        return []
+
+    with closing(sqlite3.connect(path, timeout=30)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """
+            SELECT event_id, event_type, received_at
+            FROM razorpay_webhook_events
+            ORDER BY received_at DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]

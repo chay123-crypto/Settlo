@@ -10,8 +10,10 @@ sys.path.insert(0, str(ROOT))
 
 from backend import razorpay_client  # noqa: E402
 from backend.agent import ask  # noqa: E402
+from backend.config import settings  # noqa: E402
 from backend.forecaster import forecast_cash  # noqa: E402
 from backend.pipeline import run_batch  # noqa: E402
+from backend.webhook_store import list_webhook_events  # noqa: E402
 
 st.set_page_config(
     page_title="Settlo — AI Finance Controller",
@@ -151,7 +153,9 @@ if "batch_id" not in st.session_state:
     st.session_state.batch_id = None
     st.session_state.summary = None
 
-tab1, tab2, tab3, tab4 = st.tabs(["Overview", "Exceptions", "Ask Settlo AI", "Cash Forecast"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "Overview", "Exceptions", "Ask Settlo AI", "Cash Forecast", "Razorpay Events"
+])
 
 with tab1:
     st.subheader("📊 Batch Summary & Performance")
@@ -286,3 +290,15 @@ with tab4:
                 st.dataframe(proj_df[["Date", "Inflow (INR)", "Cumulative (INR)"]], use_container_width=True)
         except Exception as e:
             st.error(f"Could not generate forecast: {e}")
+
+with tab5:
+    st.subheader("Razorpay webhook events")
+    st.caption(
+        "Recent verified event metadata. Payment payloads are not stored or displayed."
+    )
+    webhook_events = list_webhook_events(settings.razorpay_webhook_db_path)
+    if webhook_events:
+        st.caption(f"Showing the latest {len(webhook_events)} recorded events.")
+        st.dataframe(pd.DataFrame(webhook_events), use_container_width=True)
+    else:
+        st.info("No Razorpay webhook events have been recorded yet.")

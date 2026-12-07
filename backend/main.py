@@ -2,14 +2,14 @@ import hashlib
 import hmac
 import json
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from . import agent as agent_module
 from . import razorpay_client
 from .config import settings
 from .pipeline import run_batch
-from .webhook_store import record_webhook_event
+from .webhook_store import list_webhook_events, record_webhook_event
 
 app = FastAPI(title="Settlo API", version="1.0.0")
 
@@ -105,3 +105,8 @@ async def razorpay_webhook(request: Request):
     if not inserted:
         return {"status": "duplicate", "event_id": event_id}
     return {"status": "accepted", "event_id": event_id}
+
+
+@app.get("/webhooks/razorpay/events")
+def razorpay_webhook_events(limit: int = Query(default=100, ge=1, le=500)):
+    return list_webhook_events(settings.razorpay_webhook_db_path, limit=limit)

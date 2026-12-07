@@ -6,6 +6,7 @@ from contextlib import closing
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from backend.webhook_store import record_webhook_event
 
 
 client = TestClient(app)
@@ -137,3 +138,24 @@ def test_non_ascii_signature_is_rejected(monkeypatch, tmp_path):
         },
     )
     assert response.status_code == 400
+
+
+def test_webhook_events_api_returns_recent_metadata(monkeypatch, tmp_path):
+    database_path = str(tmp_path / "webhooks.sqlite3")
+    monkeypatch.setattr(
+        "backend.config.settings.razorpay_webhook_db_path",
+        database_path,
+    )
+    record_webhook_event(database_path, "evt-ui", "payment.captured", "digest")
+
+    response = client.get("/webhooks/razorpay/events")
+
+    assert response.status_code == 200
+    assert response.json()[0]["event_id"] == "evt-ui"
+    assert response.json()[0]["event_type"] == "payment.captured"
+    assert "body_sha256" not in response.json()[0]
+
+
+def test_webhook_events_api_rejects_invalid_limit():
+    response = client.get("/webhooks/razorpay/events?limit=0")
+    assert response.status_code == 422
