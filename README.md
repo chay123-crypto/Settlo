@@ -89,11 +89,11 @@ EXCEPTION ACCURACY BREAKDOWN:
 
 - **Frontend:** Streamlit, Plotly
 - **Backend:** FastAPI, Python 3.10+, Uvicorn
-- **AI / LLM:** Groq API with the `llama-3.3-70b-versatile` default configured in `backend/config.py`
+- **AI / LLM:** Groq (`llama-3.3-70b-versatile` default) or Anthropic via `LLM_PROVIDER` in `backend/config.py`, with a deterministic rule-based mock fallback when `LLM_API_KEY` is unset
 - **Integrations:** Razorpay Settlements API in test mode, plus deterministic local mock data
 - **Data:** Pandas and integer-paise CSV records
 - **Testing:** Pytest
-- **Coverage:** 49% combined (`pytest --cov=backend --cov=scripts`); 73% backend-only (`pytest --cov=backend`)
+- **Coverage:** 39 tests passing; 50% combined (`pytest --cov=backend --cov=scripts`); 73% backend-only (`pytest --cov=backend`)
 
 ## 12-Code Exception Taxonomy
 
@@ -106,8 +106,8 @@ The benchmark currently exercises these taxonomy scenarios:
 5. `TAX_MISMATCH` - exercised as `FEE_MISMATCH_OR_TAX_MISMATCH`
 6. `DUPLICATE_PAYMENT` - exercised
 7. `DUPLICATE_SETTLEMENT` - not exercised by the shipped benchmark
-8. `REFUND_PENDING` - not exercised by the shipped benchmark
-9. `DELAYED_SETTLEMENT` - exercised via `DELAYED_SETTLEMENT_FLAG_OPTIONAL`
+8. `REFUND_PENDING` - defined in `EXCEPTION_TAXONOMY`, not currently emitted by `matcher.reconcile()`
+9. `DELAYED_SETTLEMENT` - defined in `EXCEPTION_TAXONOMY`; `matcher.reconcile()` attaches `delayed_settlement: True` and `delay_days` in `evidence` on matched records rather than emitting an exception code (exercised via `DELAYED_SETTLEMENT_FLAG_OPTIONAL`)
 10. `AMBIGUOUS_MATCH` - exercised
 11. `CURRENCY_MISMATCH` - not exercised by the shipped benchmark
 12. `INPUT_VALIDATION_ERROR` - exercised
@@ -145,7 +145,7 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-To enable Groq:
+To enable Groq (or set `LLM_PROVIDER=anthropic` for Anthropic; if `LLM_API_KEY` is omitted, the agent uses rule-based mock mode):
 
 ```env
 LLM_API_KEY=gsk_your_groq_api_key_here
