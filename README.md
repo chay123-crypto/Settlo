@@ -190,6 +190,17 @@ pytest --cov=backend --cov=scripts --cov-report=term-missing
 pytest --cov=backend --cov-report=term-missing
 ```
 
+## Local Benchmark Results
+
+Measured locally on Windows 11 (Python 3.14.3, Intel i5-8250U, 16 GB RAM) using deterministic synthetic batches (`SEED = 99`, zero LLM calls, 5 runs per size) via `bench/bench_reconcile.py`. Keeping one `AuditLogger` file handle open per batch (`backend/audit.py`, `backend/pipeline.py`) reduced audit I/O overhead across runs. See [`bench/RESULTS.md`](bench/RESULTS.md) for full details.
+
+| Batch Size | Before Median (s) | After Median (s) | After Throughput | Speedup | Peak Memory (MB) | Mismatches |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 14.6108 | **0.7309** | **1,368.19 rec/s** | **20.0x** | 3.19 (max 3.22) | 0 (`1.000` prec/rec/acc) |
+| 10,000 | 221.6100 (1 run) | **39.1180** | **255.64 rec/s** | **5.7x** | 26.80 (max 26.83) | 0 (`1.000` prec/rec/acc) |
+
+- **Remaining bottleneck:** `reconcile()` in `backend/matcher.py` uses $O(N^2)$ linear scans over payments, settlements, and refunds per order (a 100,000-record run was not completed under linear-scan scaling).
+
 ## Synthetic Data Generators
 
 The shipped `data/input/*.csv` files are produced by `scripts/generate_realistic_data.py`, which seeds its randomness and writes the four reconciliation inputs plus `scripts/scenario_manifest.csv`.
