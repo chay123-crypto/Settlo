@@ -56,3 +56,21 @@ size=1000 load=0.1163s validate=0.0200s reconcile=0.3822s classify=0.0017s audit
 1. **Per-record file open/write/close in `AuditLogger.log()` (`backend/audit.py:21-25`, called from `backend/pipeline.py`):** Opens and closes `audit_log.csv` on every single order (`14.1243s` out of `14.64s` at 1,000 records = **96.5%** of runtime on Windows NTFS). Keeping a buffered file handle open for the batch (or batch-writing) would eliminate this overhead.
 2. **$O(N^2)$ linear scans inside `reconcile()` (`backend/matcher.py:42,51,128`):** For every order, `reconcile()` linearly scans all `payments`, `settlements`, and `refunds` lists—and when no `order_id` matches, linearly scans all `payments` a second time for the composite date/amount window. Pre-indexing `payments` by `order_id`, `settlements` by `settlement_id`, `refunds` by `payment_id`, and unlinked `payments` by date/amount would reduce matching from $O(N^2)$ to $O(N)$.
 3. **Hardcoded `scripts/scenario_manifest.csv` evaluation in `run_batch()` (`backend/pipeline.py:131-140`):** Every production/benchmark batch attempts to read and merge `scripts/scenario_manifest.csv` even when running on a different dataset.
+
+## Post-Fix Results (`AuditLogger` Single Open Handle Per Batch)
+
+Updated `backend/audit.py` and `backend/pipeline.py` to keep one `AuditLogger` file handle open per batch via context manager (`__enter__`/`__exit__`), flushing and closing even on failure, while keeping `reconcile()` untouched.
+
+```powershell
+pytest -p no:flask -q                              # 39 passed in 6.62s
+python -u bench/bench_reconcile.py --sizes 1000 --runs 5
+python -u bench/bench_reconcile.py --sizes 10000 --runs 5
+```
+
+| Batch Size | Runs | Before Median (s) | After Median (s) | Before Throughput | After Throughput | Speedup | After Peak Memory (MB) | Status Mismatches |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 5 | 14.6108 | **0.7309** | 68.44 rec/s | **1,368.19 rec/s** | **20.0x** | 3.19 (max 3.22) | 0 |
+| 10,000 | 5 (1 before) | 221.6100 | **39.1180** | 45.12 rec/s | **255.64 rec/s** | **5.7x** | 26.80 (max 26.83) | 0 |
+
+- `1,000` run times (s): `[0.8132, 0.7194, 0.7309, 0.7286, 0.8095]`
+- `10,000` run times (s): `[39.0186, 39.1180, 38.9378, 41.3180, 43.7669]`

@@ -43,123 +43,123 @@ def run_batch(data_dir: str = "data/input", output_dir: str = "data/output",
     output_dir.mkdir(parents=True, exist_ok=True)
 
     batch_id = batch_id or f"batch_{uuid.uuid4().hex[:8]}"
-    audit = AuditLogger(str(output_dir / "audit_log.csv"))
-    audit.log(batch_id, "-", "BATCH_STARTED")
+    with AuditLogger(str(output_dir / "audit_log.csv")) as audit:
+        audit.log(batch_id, "-", "BATCH_STARTED")
 
-    started = time.time()
+        started = time.time()
 
-    orders = _read_csv(data_dir / "orders.csv")
-    payments = _read_csv(data_dir / "razorpay_transactions.csv")
-    settlements = _read_csv(data_dir / "bank_settlements.csv")
-    refunds = _read_csv(data_dir / "refunds.csv")
+        orders = _read_csv(data_dir / "orders.csv")
+        payments = _read_csv(data_dir / "razorpay_transactions.csv")
+        settlements = _read_csv(data_dir / "bank_settlements.csv")
+        refunds = _read_csv(data_dir / "refunds.csv")
 
-    orders = _coerce_int_fields(orders, ["gross_amount_paise"])
-    payments = _coerce_int_fields(
-        payments, ["gross_amount_paise", "fee_paise", "tax_paise", "net_amount_paise"]
-    )
-    settlements = _coerce_int_fields(settlements, ["credited_amount_paise"])
-    refunds = _coerce_int_fields(refunds, ["refund_amount_paise"])
+        orders = _coerce_int_fields(orders, ["gross_amount_paise"])
+        payments = _coerce_int_fields(
+            payments, ["gross_amount_paise", "fee_paise", "tax_paise", "net_amount_paise"]
+        )
+        settlements = _coerce_int_fields(settlements, ["credited_amount_paise"])
+        refunds = _coerce_int_fields(refunds, ["refund_amount_paise"])
 
-    # --- normalize identifiers and currency at the input boundary ---
-    for row in orders:
-        for id_field in ("merchant_order_id", "razorpay_order_id", "customer_ref"):
-            if id_field in row:
-                row[id_field] = normalize_id(row[id_field])
-        if "currency" in row:
-            row["currency"] = normalize_currency(row["currency"])
-    for row in payments:
-        for id_field in ("payment_id", "order_id", "settlement_id"):
-            if id_field in row:
-                row[id_field] = normalize_id(row[id_field])
-    for row in settlements:
-        for id_field in ("bank_reference", "settlement_id"):
-            if id_field in row:
-                row[id_field] = normalize_id(row[id_field])
-        if "currency" in row:
-            row["currency"] = normalize_currency(row["currency"])
-    for row in refunds:
-        for id_field in ("refund_id", "payment_id"):
-            if id_field in row:
-                row[id_field] = normalize_id(row[id_field])
+        # --- normalize identifiers and currency at the input boundary ---
+        for row in orders:
+            for id_field in ("merchant_order_id", "razorpay_order_id", "customer_ref"):
+                if id_field in row:
+                    row[id_field] = normalize_id(row[id_field])
+            if "currency" in row:
+                row["currency"] = normalize_currency(row["currency"])
+        for row in payments:
+            for id_field in ("payment_id", "order_id", "settlement_id"):
+                if id_field in row:
+                    row[id_field] = normalize_id(row[id_field])
+        for row in settlements:
+            for id_field in ("bank_reference", "settlement_id"):
+                if id_field in row:
+                    row[id_field] = normalize_id(row[id_field])
+            if "currency" in row:
+                row["currency"] = normalize_currency(row["currency"])
+        for row in refunds:
+            for id_field in ("refund_id", "payment_id"):
+                if id_field in row:
+                    row[id_field] = normalize_id(row[id_field])
 
-    results = []
-    invalid_count = 0
+        results = []
+        invalid_count = 0
 
-    for order in orders:
-        record_id = order.get("merchant_order_id", "UNKNOWN")
+        for order in orders:
+            record_id = order.get("merchant_order_id", "UNKNOWN")
 
-        validation = validate_order(order)
-        if not validation.is_valid:
-            invalid_count += 1
+            validation = validate_order(order)
+            if not validation.is_valid:
+                invalid_count += 1
+                results.append({
+                    "record_id": record_id,
+                    "status": "INPUT_VALIDATION_ERROR",
+                    "confidence": 0,
+                    "rule_code": "SCHEMA_OR_FIELD_ERROR",
+                    "requires_review": True,
+                    "exception_code": "INPUT_VALIDATION_ERROR",
+                    "evidence": "; ".join(validation.errors),
+                })
+                audit.log(batch_id, record_id, "VALIDATION_FAILED", "; ".join(validation.errors))
+                continue
+
+            decision = reconcile(order, payments, settlements, refunds)
+            exception_code = classify(decision)
+
             results.append({
                 "record_id": record_id,
-                "status": "INPUT_VALIDATION_ERROR",
-                "confidence": 0,
-                "rule_code": "SCHEMA_OR_FIELD_ERROR",
-                "requires_review": True,
-                "exception_code": "INPUT_VALIDATION_ERROR",
-                "evidence": "; ".join(validation.errors),
+                "status": decision.status,
+                "confidence": decision.confidence,
+                "rule_code": decision.rule_code,
+                "requires_review": decision.requires_review,
+                "exception_code": exception_code or "",
+                "delay_flag": bool(decision.evidence.get("delayed_settlement")),
+                "evidence": str(decision.evidence),
             })
-            audit.log(batch_id, record_id, "VALIDATION_FAILED", "; ".join(validation.errors))
-            continue
+            audit.log(batch_id, record_id, "RECONCILED", f"{decision.status} via {decision.rule_code}")
 
-        decision = reconcile(order, payments, settlements, refunds)
-        exception_code = classify(decision)
+        duration_seconds = round(time.time() - started, 3)
 
-        results.append({
-            "record_id": record_id,
-            "status": decision.status,
-            "confidence": decision.confidence,
-            "rule_code": decision.rule_code,
-            "requires_review": decision.requires_review,
-            "exception_code": exception_code or "",
-            "delay_flag": bool(decision.evidence.get("delayed_settlement")),
-            "evidence": str(decision.evidence),
-        })
-        audit.log(batch_id, record_id, "RECONCILED", f"{decision.status} via {decision.rule_code}")
+        results_df = pd.DataFrame(results)
+        results_path = output_dir / f"{batch_id}_results.csv"
+        results_df.to_csv(results_path, index=False)
 
-    duration_seconds = round(time.time() - started, 3)
+        exact = sum(1 for r in results if r["status"] in ("EXACT_MATCH", "EXACT_MATCH_AFTER_REFUND"))
+        probable = sum(1 for r in results if r["status"] == "PROBABLE_MATCH")
+        exceptions = [r for r in results if r["exception_code"]]
+        delayed = sum(1 for r in results if r.get("delay_flag"))
 
-    results_df = pd.DataFrame(results)
-    results_path = output_dir / f"{batch_id}_results.csv"
-    results_df.to_csv(results_path, index=False)
+        manifest_path = Path(__file__).resolve().parent.parent / "scripts" / "scenario_manifest.csv"
+        precision, recall, exception_accuracy = None, None, None
+        if manifest_path.exists():
+            try:
+                manifest_df = pd.read_csv(manifest_path)
+                metrics = calculate_evaluation_metrics(results_df, manifest_df)
+                precision = round(metrics["precision"], 3)
+                recall = round(metrics["recall"], 3)
+                exception_accuracy = round(metrics["exception_accuracy"], 3)
+            except Exception:
+                pass
 
-    exact = sum(1 for r in results if r["status"] in ("EXACT_MATCH", "EXACT_MATCH_AFTER_REFUND"))
-    probable = sum(1 for r in results if r["status"] == "PROBABLE_MATCH")
-    exceptions = [r for r in results if r["exception_code"]]
-    delayed = sum(1 for r in results if r.get("delay_flag"))
+        summary = {
+            "batch_id": batch_id,
+            "total_orders": len(orders),
+            "invalid_rows": invalid_count,
+            "eligible_records": len(orders) - invalid_count,
+            "exact_matches": exact,
+            "probable_matches": probable,
+            "exception_count": len(exceptions),
+            "delayed_settlements": delayed,
+            "match_rate": round(exact / max(len(orders), 1), 4),
+            "manual_review_rate": round(
+                sum(1 for r in results if r["requires_review"]) / max(len(orders), 1), 4
+            ),
+            "processing_duration_seconds": duration_seconds,
+            "results_path": str(results_path),
+            "precision": precision,
+            "recall": recall,
+            "exception_accuracy": exception_accuracy,
+        }
 
-    manifest_path = Path(__file__).resolve().parent.parent / "scripts" / "scenario_manifest.csv"
-    precision, recall, exception_accuracy = None, None, None
-    if manifest_path.exists():
-        try:
-            manifest_df = pd.read_csv(manifest_path)
-            metrics = calculate_evaluation_metrics(results_df, manifest_df)
-            precision = round(metrics["precision"], 3)
-            recall = round(metrics["recall"], 3)
-            exception_accuracy = round(metrics["exception_accuracy"], 3)
-        except Exception:
-            pass
-
-    summary = {
-        "batch_id": batch_id,
-        "total_orders": len(orders),
-        "invalid_rows": invalid_count,
-        "eligible_records": len(orders) - invalid_count,
-        "exact_matches": exact,
-        "probable_matches": probable,
-        "exception_count": len(exceptions),
-        "delayed_settlements": delayed,
-        "match_rate": round(exact / max(len(orders), 1), 4),
-        "manual_review_rate": round(
-            sum(1 for r in results if r["requires_review"]) / max(len(orders), 1), 4
-        ),
-        "processing_duration_seconds": duration_seconds,
-        "results_path": str(results_path),
-        "precision": precision,
-        "recall": recall,
-        "exception_accuracy": exception_accuracy,
-    }
-
-    audit.log(batch_id, "-", "BATCH_COMPLETED", str(summary))
-    return summary
+        audit.log(batch_id, "-", "BATCH_COMPLETED", str(summary))
+        return summary
